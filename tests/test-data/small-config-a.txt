@@ -1,0 +1,33 @@
+[vEPC_TEST](SPGW Configuration)# show running-config vspgw 
+vspgw 
+    version: test_2025_02_25
+    trusted-dns-list
+      trusted-dns [ 203.113.131.5 203.113.131.6 ]
+    dscp-profile-list
+      dscp-profile
+        name: vtel-qcidscp
+        qci-1: ef
+        qci-2: af42
+        qci-3: af41
+        !
+        name: dscpmapviettel
+        qci-1: ef
+        qci-2: af31
+        qci-3: af31
+    shared-ip-pool-list
+      shared-ip-pool
+        name: pool_a
+        ip-prefix: 7.155.0.0/16
+        allocated-ipv6-prefix-length: 64
+        status: unblocked
+        location-based: disabled
+        !
+        name: pool_b
+        ip-prefix: 7.154.0.0/16
+        allocated-ipv6-prefix-length: 64
+        status: unblocked
+        location-based: disabled
+    cgf
+      cgf_path: /u01/CDR
+      echo-recheck: 10000
+      echo-timeout: 75000

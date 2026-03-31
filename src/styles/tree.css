@@ -1,0 +1,134 @@
+/* --- Tree View Styles --- */
+.tree-container {
+  font-family: var(--font-mono);
+  font-size: var(--text-base);
+  height: 100%;
+  width: 100%;
+  overflow: auto; /* For virtual scroll to hook into */
+  position: relative;
+  background: var(--bg-primary);
+}
+
+.tree-content-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  /* Height set via JS */
+}
+
+/* Base Node Row */
+.tree-node-row {
+  display: flex;
+  align-items: center;
+  height: var(--tree-row-height);
+  padding: 0 var(--space-4);
+  white-space: pre;
+  position: absolute;
+  left: 0;
+  right: 0;
+  cursor: pointer;
+  border-left: 3px solid transparent;
+  transition: background-color var(--transition-fast);
+}
+
+.tree-node-row:hover {
+  background-color: var(--bg-hover);
+}
+
+.tree-node-row.selected {
+  background-color: var(--bg-active);
+  border-left-color: var(--text-accent);
+}
+
+/* Indent Guides */
+.indent-guide {
+  display: inline-block;
+  width: 16px;
+  height: 100%;
+  border-left: 1px dotted var(--border-hover);
+  margin-left: -1px; /* Overlap borders */
+}
+
+/* Expand Arrow */
+.tree-expand-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-right: var(--space-2);
+  user-select: none;
+  color: var(--text-secondary);
+  transition: transform var(--transition-fast);
+}
+
+.tree-expand-icon.expanded {
+  transform: rotate(90deg);
+}
+
+.tree-expand-icon.hidden {
+  visibility: hidden;
+}
+
+/* Status Colors & Backgrounds */
+.tree-node-row.status-added {
+  background-color: var(--color-added-bg);
+}
+.tree-node-row.status-added .tree-key {
+  color: var(--color-added);
+}
+
+.tree-node-row.status-removed {
+  background-color: var(--color-removed-bg);
+  text-decoration: line-through;
+  opacity: 0.8;
+}
+.tree-node-row.status-removed .tree-key {
+  color: var(--color-removed);
+}
+
+.tree-node-row.status-modified .tree-key {
+  color: var(--color-modified);
+}
+
+.tree-node-row.status-children_modified .tree-key {
+  color: var(--color-children-modified);
+}
+
+.tree-node-row.status-unchanged .tree-key {
+  color: var(--text-muted);
+}
+
+/* UI Elements inside node */
+.tree-key {
+  font-weight: 500;
+}
+
+.tree-separator {
+  color: var(--text-secondary);
+  margin: 0 var(--space-1);
+}
+
+.tree-value {
+  color: var(--text-primary);
+}
+
+/* Modfied inline */
+.value-old {
+  color: var(--color-removed);
+  text-decoration: line-through;
+  margin-right: var(--space-2);
+}
+.value-new {
+  color: var(--color-added);
+}
+
+/* Array diff hints */
+.array-hint {
+  font-size: var(--text-sm);
+  margin-left: var(--space-2);
+  opacity: 0.8;
+}
+.array-hint-add { color: var(--color-added); }
+.array-hint-rem { color: var(--color-removed); }
