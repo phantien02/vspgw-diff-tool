@@ -1,3 +1,5 @@
+import { SYSTEM_TYPES } from '../llm/system-types.js';
+
 export function renderUploadScreen(container, onFilesReady) {
   let fileA = null;
   let fileB = null;
@@ -7,6 +9,13 @@ export function renderUploadScreen(container, onFilesReady) {
       <div class="upload-header">
         <h1>vSPGW Config Diff Tool</h1>
         <p>Compare telecom configuration trees structurally, immune to formatting changes</p>
+      </div>
+
+      <div class="system-select-wrapper" style="text-align: center; margin-bottom: 20px;">
+        <label><strong>System Type:</strong></label>
+        <select id="diff-system-select" style="padding: 5px; margin-left: 10px;">
+          ${SYSTEM_TYPES.map(s => `<option value="${s.id}">${s.label}</option>`).join('')}
+        </select>
       </div>
 
       <div class="upload-zones">
@@ -124,7 +133,8 @@ export function renderUploadScreen(container, onFilesReady) {
         r.readAsText(fileB);
       })
     ]).then(([dataA, dataB]) => {
-      onFilesReady(dataA, dataB);
+      const systemType = container.querySelector('#diff-system-select').value;
+      onFilesReady(dataA, dataB, systemType);
     });
   });
 }
