@@ -1,6 +1,58 @@
 import { VirtualScroller } from './virtual-scroll.js';
 import '../styles/tree.css';
 
+/**
+ * Pure function: flatten a list of sibling nodes into a flat row array.
+ * Used both for full tree rendering and incremental expand.
+ *
+ * @param {Array} siblings - Array of tree node objects
+ * @param {number} depth - Depth level for these siblings
+ * @param {string} parentPath - Path string of the parent node (e.g. '0-3')
+ * @param {Set<string>} expandedPaths - Set of expanded path strings
+ * @param {boolean} showDiffOnly - Skip UNCHANGED nodes if true
+ * @returns {Array} flat array of row objects: {node, depth, path, hasChildren, isExpanded}
+ */
+export function flattenSubtree(siblings, depth, parentPath, expandedPaths, showDiffOnly) {
+  const rows = [];
+  siblings.forEach((node, idx) => {
+    if (showDiffOnly && node.status === 'UNCHANGED') return;
+
+    const path = `${parentPath}-${idx}`;
+    const hasChildren = !!(node.children && node.children.length > 0);
+    const isExpanded = expandedPaths.has(path);
+
+    rows.push({ node, depth, path, hasChildren, isExpanded });
+
+    if (hasChildren && isExpanded) {
+      if (!(node.type === 'array' && node.arrayDiff)) {
+        rows.push(...flattenSubtree(node.children, depth + 1, path, expandedPaths, showDiffOnly));
+      }
+    }
+  });
+  return rows;
+}
+
+/**
+ * Pure function: count how many consecutive rows after `parentIndex`
+ * are descendants of the node at `parentIndex` (i.e., have depth > parentDepth).
+ *
+ * @param {Array} flatNodes - The current flat node array
+ * @param {number} parentIndex - Index of the collapsing node in flatNodes
+ * @param {number} parentDepth - Depth of the collapsing node
+ * @returns {number} count of descendant rows to remove
+ */
+export function countDescendants(flatNodes, parentIndex, parentDepth) {
+  let count = 0;
+  for (let i = parentIndex + 1; i < flatNodes.length; i++) {
+    if (flatNodes[i].depth > parentDepth) {
+      count++;
+    } else {
+      break;
+    }
+  }
+  return count;
+}
+
 export class TreeView {
   constructor(container, diffTree) {
     this.container = container;
@@ -74,12 +126,37 @@ export class TreeView {
   }
   
   toggleExpand(path) {
-    if (this.expandedPaths.has(path)) {
-        this.expandedPaths.delete(path);
+    const isCurrentlyExpanded = this.expandedPaths.has(path);
+
+    // Find the node's index in flatNodes by path
+    const parentIndex = this.flatNodes.findIndex(n => n.path === path);
+    if (parentIndex === -1) return; // safety check
+
+    const parentItem = this.flatNodes[parentIndex];
+    const parentDepth = parentItem.depth;
+
+    if (isCurrentlyExpanded) {
+      // COLLAPSE: remove all descendants from flatNodes
+      this.expandedPaths.delete(path);
+      const descCount = countDescendants(this.flatNodes, parentIndex, parentDepth);
+      if (descCount > 0) {
+        this.flatNodes.splice(parentIndex + 1, descCount);
+      }
+      // Update the parent row's isExpanded flag
+      this.flatNodes[parentIndex] = { ...parentItem, isExpanded: false };
     } else {
-        this.expandedPaths.add(path);
+      // EXPAND: insert children rows right after parent
+      this.expandedPaths.add(path);
+      const node = parentItem.node;
+      if (node.children && node.children.length > 0 && !(node.type === 'array' && node.arrayDiff)) {
+        const childRows = flattenSubtree(node.children, parentDepth + 1, path, this.expandedPaths, this.showDiffOnly);
+        this.flatNodes.splice(parentIndex + 1, 0, ...childRows);
+      }
+      // Update the parent row's isExpanded flag
+      this.flatNodes[parentIndex] = { ...parentItem, isExpanded: true };
     }
-    this.update();
+
+    this.scroller.setItems(this.flatNodes);
   }
   
   toggleDiffMode() {
@@ -100,42 +177,25 @@ export class TreeView {
   }
   
   update() {
-      this.flatNodes = [];
-      this.flattenTree(this.diffTree, 0, '0');
-      this.scroller.setItems(this.flatNodes);
+    // Full rebuild — only called on init, diff-mode change, or new diff load.
+    this.flatNodes = [];
+    this._flattenFromRoot();
+    this.scroller.setItems(this.flatNodes);
   }
-  
-  /**
-   * Traverse the tree and create a flat list of visible rows
-   */
-  flattenTree(node, depth, path) {
-      // Diff-only filter: skip UNCHANGED blocks
-      if (this.showDiffOnly && node.status === 'UNCHANGED') {
-          return;
-      }
-      
-      const hasChildren = node.children && node.children.length > 0;
-      const isExpanded = this.expandedPaths.has(path);
-      
-      this.flatNodes.push({
-          node,
-          depth,
-          path,
-          hasChildren,
-          isExpanded
-      });
-      
-      if (hasChildren && isExpanded) {
-          // Specific rule for array diff hints (simplified visualization)
-          if (node.type === 'array' && node.arrayDiff) {
-              const { added, removed } = node.arrayDiff;
-              // Just show them inline for arrays instead of nested nodes
-          } else {
-              node.children.forEach((child, idx) => {
-                  this.flattenTree(child, depth + 1, `${path}-${idx}`);
-              });
-          }
-      }
+
+  _flattenFromRoot() {
+    // Handle root node specially to preserve path='0' convention
+    const root = this.diffTree;
+    if (this.showDiffOnly && root.status === 'UNCHANGED') return;
+
+    const hasChildren = !!(root.children && root.children.length > 0);
+    const isExpanded = this.expandedPaths.has('0');
+    this.flatNodes.push({ node: root, depth: 0, path: '0', hasChildren, isExpanded });
+
+    if (hasChildren && isExpanded) {
+      const children = flattenSubtree(root.children, 1, '0', this.expandedPaths, this.showDiffOnly);
+      this.flatNodes.push(...children);
+    }
   }
   
   renderRow(item, index, topPx) {
