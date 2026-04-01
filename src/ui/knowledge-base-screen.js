@@ -1,4 +1,4 @@
-// src/ui/knowledge-base-screen.js
+import mammoth from 'mammoth';
 import { SYSTEM_TYPES } from '../llm/system-types.js';
 import { countChunksPerSystemType } from '../llm/db.js';
 import { indexDocument, clearKnowledgeBase } from '../llm/vector-store.js';
@@ -21,7 +21,7 @@ export class KnowledgeBaseScreen {
             <select id="kb-system-select">
               ${SYSTEM_TYPES.map(s => `<option value="${s.id}">${s.label}</option>`).join('')}
             </select>
-            <input type="file" id="kb-file-input" accept=".txt,.md,.csv,.log" />
+            <input type="file" id="kb-file-input" accept=".txt,.md,.csv,.log,.docx" />
             <button id="kb-upload-btn" class="primary-btn">Index File</button>
           </div>
           <div id="kb-progress" style="margin-top: 8px; font-size: 0.9em;"></div>
@@ -67,7 +67,16 @@ export class KnowledgeBaseScreen {
       progressDiv.textContent = 'Reading file...';
 
       try {
-        const text = await file.text();
+        let text = '';
+        if (file.name.toLowerCase().endsWith('.docx')) {
+            progressDiv.textContent = 'Parsing Word document...';
+            const arrayBuffer = await file.arrayBuffer();
+            const result = await mammoth.extractRawText({ arrayBuffer });
+            text = result.value;
+        } else {
+            text = await file.text();
+        }
+
         progressDiv.textContent = 'Generating embeddings (this may take a while)...';
         
         const count = await indexDocument(systemId, file.name, text, (done, total) => {
