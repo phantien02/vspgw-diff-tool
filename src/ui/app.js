@@ -226,21 +226,21 @@ export class App {
       try {
         const chunks = await searchKnowledgeBase(key, this.systemType, 3);
         const contextText = chunks.map(c => c.text).join('\\n---\\n');
-        
-        const prompt = \`You are a telecom configuration expert analyzing a parameter in a \${this.systemType} system.
-Please explain the following configuration parameter: "\${key}"
+
+        const prompt = `You are a telecom configuration expert analyzing a parameter in a ${this.systemType} system.
+Please explain the following configuration parameter: "${key}"
 
 Use the following context from the vendor documentation if relevant:
-\${contextText}
+${contextText}
 
-Provide a concise, direct explanation of what this parameter does and any important notes. Format with markdown.\`;
+Provide a concise, direct explanation of what this parameter does and any important notes. Format with markdown.`;
 
         const reply = await chat([{ role: 'user', content: prompt }]);
         // Naive markdown bold rendering to HTML
         const htmlReply = reply.replace(/\\*\\*(.*?)\\*\\*/g, '<strong>$1</strong>').replace(/\\n/g, '<br/>');
         detailPanel.showExplanation('<strong>💡 AI Explanation:</strong><br/>' + htmlReply);
       } catch (err) {
-        detailPanel.showExplanation(\`<span style="color:var(--color-removed)">❌ Error generating explanation: \${err.message}</span>\`);
+        detailPanel.showExplanation(`<span style="color:var(--color-removed)">❌ Error generating explanation: ${err.message}</span>`);
       }
     });
     
