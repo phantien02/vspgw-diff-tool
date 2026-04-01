@@ -1,9 +1,14 @@
+// src/ui/app.js
 import { renderUploadScreen } from './file-upload.js';
 import { parseConfig } from '../parser/parser.js';
 import { diffTrees, countDiffStats } from '../diff/tree-diff.js';
 import { TreeView } from './tree-view.js';
 import { DetailPanel } from './detail-panel.js';
 import { exportJSON, exportCSV } from '../export/exports.js';
+import { SettingsScreen } from './settings-screen.js';
+import { KnowledgeBaseScreen } from './knowledge-base-screen.js';
+import { searchKnowledgeBase } from '../llm/vector-store.js';
+import { chat } from '../llm/llm-client.js';
 
 export class App {
   constructor(rootElement) {
@@ -11,11 +16,74 @@ export class App {
     this.init();
   }
 
-  init() {
-    renderUploadScreen(this.root, this.handleFilesLoaded.bind(this));
+  showModal(screenClass) {
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    Object.assign(overlay.style, {
+      position: 'fixed', top: 0, left: 0, width: '100%', height: '100%',
+      backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 9999,
+      display: 'flex', alignItems: 'center', justifyContent: 'center'
+    });
+    
+    const content = document.createElement('div');
+    content.className = 'modal-content';
+    Object.assign(content.style, {
+      background: 'var(--bg-primary)',
+      padding: '24px',
+      borderRadius: '8px',
+      width: '80%', maxWidth: '800px',
+      maxHeight: '90vh', overflow: 'auto',
+      position: 'relative',
+      boxShadow: '0 4px 12px rgba(0,0,0,0.15)'
+    });
+
+    const closeBtn = document.createElement('button');
+    closeBtn.textContent = '✕';
+    Object.assign(closeBtn.style, {
+      position: 'absolute', top: '16px', right: '16px',
+      background: 'none', border: 'none', fontSize: '1.2em', cursor: 'pointer',
+      color: 'var(--text-secondary)'
+    });
+    closeBtn.onclick = () => overlay.remove();
+    
+    content.appendChild(closeBtn);
+    
+    const viewContainer = document.createElement('div');
+    content.appendChild(viewContainer);
+    
+    new screenClass(viewContainer);
+    
+    overlay.appendChild(content);
+    document.body.appendChild(overlay);
   }
 
-  handleFilesLoaded(dataA, dataB) {
+  renderGlobalNav(container) {
+    const nav = document.createElement('div');
+    nav.style.cssText = 'position: absolute; top: 16px; right: 16px; display: flex; gap: 8px; z-index: 100;';
+    nav.innerHTML = `
+      <button id="btn-kb" class="secondary-btn" style="padding: 6px 12px; cursor: pointer;">📚 Knowledge Base</button>
+      <button id="btn-settings" class="secondary-btn" style="padding: 6px 12px; cursor: pointer;">⚙️ Settings</button>
+    `;
+    container.appendChild(nav);
+    nav.querySelector('#btn-kb').onclick = () => this.showModal(KnowledgeBaseScreen);
+    nav.querySelector('#btn-settings').onclick = () => this.showModal(SettingsScreen);
+  }
+
+  init() {
+    this.root.innerHTML = '';
+    
+    const uploadContainer = document.createElement('div');
+    uploadContainer.style.height = '100%';
+    this.root.appendChild(uploadContainer);
+
+    this.renderGlobalNav(this.root);
+
+    renderUploadScreen(uploadContainer, this.handleFilesLoaded.bind(this));
+  }
+
+  handleFilesLoaded(dataA, dataB, systemType) {
+    this.systemType = systemType || 'ggsn-vht';
+
     this.root.innerHTML = `
       <div class="app-loading">
         <h1>Processing Configurations...</h1>
@@ -92,10 +160,10 @@ export class App {
                 File A: <span style="margin-right:16px">${nameA}</span>
                 File B: <span>${nameB}</span>
             </div>
-            <div style="display: flex; gap: 8px;">
-                <button id="btn-toggle-view" class="btn-primary" style="padding: 4px 12px;">Toggle Diff Only</button>
-                <button id="btn-export-json" class="btn-primary" style="padding: 4px 12px; background: var(--bg-hover);">Export JSON</button>
-                <button id="btn-export-csv" class="btn-primary" style="padding: 4px 12px; background: var(--bg-hover);">Export CSV</button>
+            <div style="display: flex; gap: 8px;" id="toolbar-actions">
+                <button id="btn-toggle-view" class="btn-primary" style="padding: 4px 12px; cursor: pointer;">Toggle Diff Only</button>
+                <button id="btn-export-json" class="btn-primary" style="padding: 4px 12px; background: var(--bg-hover); cursor: pointer;">Export JSON</button>
+                <button id="btn-export-csv" class="btn-primary" style="padding: 4px 12px; background: var(--bg-hover); cursor: pointer;">Export CSV</button>
             </div>
         </header>
         
@@ -123,21 +191,58 @@ export class App {
                 
                 <!-- Detail Panel -->
                 <footer class="detail-panel">
-                    <div style="padding: 16px; color: var(--text-secondary);">
-                        Detail Panel UI goes here (Task 9)
-                    </div>
                 </footer>
             </div>
         </div>
       </div>
     `;
     
+    // Nav in Main UI
+    const toolbarActions = this.root.querySelector('#toolbar-actions');
+    const kbBtn = document.createElement('button');
+    kbBtn.className = 'secondary-btn';
+    kbBtn.style.padding = '4px 12px';
+    kbBtn.style.cursor = 'pointer';
+    kbBtn.textContent = '📚 K.B.';
+    kbBtn.onclick = () => this.showModal(KnowledgeBaseScreen);
+    
+    const settingsBtn = document.createElement('button');
+    settingsBtn.className = 'secondary-btn';
+    settingsBtn.style.padding = '4px 12px';
+    settingsBtn.style.cursor = 'pointer';
+    settingsBtn.textContent = '⚙️ Settings';
+    settingsBtn.onclick = () => this.showModal(SettingsScreen);
+    
+    toolbarActions.appendChild(kbBtn);
+    toolbarActions.appendChild(settingsBtn);
+    
     // Init Panels
     const treeContainer = this.root.querySelector('#tree-panel');
     const treeView = new TreeView(treeContainer, diffTree);
     
     const detailContainer = this.root.querySelector('.detail-panel');
-    const detailPanel = new DetailPanel(detailContainer);
+    // Set up LLM Explain Request handler
+    const detailPanel = new DetailPanel(detailContainer, async (key) => {
+      try {
+        const chunks = await searchKnowledgeBase(key, this.systemType, 3);
+        const contextText = chunks.map(c => c.text).join('\\n---\\n');
+        
+        const prompt = \`You are a telecom configuration expert analyzing a parameter in a \${this.systemType} system.
+Please explain the following configuration parameter: "\${key}"
+
+Use the following context from the vendor documentation if relevant:
+\${contextText}
+
+Provide a concise, direct explanation of what this parameter does and any important notes. Format with markdown.\`;
+
+        const reply = await chat([{ role: 'user', content: prompt }]);
+        // Naive markdown bold rendering to HTML
+        const htmlReply = reply.replace(/\\*\\*(.*?)\\*\\*/g, '<strong>$1</strong>').replace(/\\n/g, '<br/>');
+        detailPanel.showExplanation('<strong>💡 AI Explanation:</strong><br/>' + htmlReply);
+      } catch (err) {
+        detailPanel.showExplanation(\`<span style="color:var(--color-removed)">❌ Error generating explanation: \${err.message}</span>\`);
+      }
+    });
     
     // Connect them
     treeView.onNodeSelected = (node, pathLabels) => {
